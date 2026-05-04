@@ -36,6 +36,7 @@ def woa(fitness, bounds, n_whales=20, max_iter=100, seed=42):
         # 'a2' decreases linearly -1 → -2 (used in spiral)
         a  = 2.0 - 2.0 * t / max_iter
         a2 = -1.0 - t / max_iter
+        X_prev = X.copy()
 
         for i in range(n_whales):
             r1, r2 = rng.random(), rng.random()
@@ -55,7 +56,7 @@ def woa(fitness, bounds, n_whales=20, max_iter=100, seed=42):
                     # ── Random search (exploration) ───────────────────────
                     # Move towards a randomly chosen whale, not the best
                     rand_idx = rng.integers(0, n_whales)
-                    X_rand = X[rand_idx]
+                    X_rand = X_prev[rand_idx]
                     D = np.abs(C * X_rand - X[i])       # eq. (2.7)
                     X[i] = np.clip(X_rand - A * D, lo, hi)     # eq. (2.8)
             else:
