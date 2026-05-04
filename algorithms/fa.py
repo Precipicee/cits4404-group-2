@@ -7,7 +7,17 @@ def fa(fitness, bounds, n_fireflies=20, max_iter=100, alpha=0.2, beta0=1.0, gamm
     Maximise `fitness` over the box defined by `bounds`.
 
     Args:
+        fitness:     callable(x: np.ndarray) -> float. Higher score is better.
+        bounds:      list of (low, high) tuples, one per dimension.
+        n_fireflies: population size.
+        max_iter:    number of iterations.
+        alpha:       randomisation parameter (Yang 2009: 0.2).
+        beta0:       attractiveness at zero distance (Yang 2009: 1.0).
+        gamma:       light absorption coefficient (Yang 2009: 1.0).
+        seed:        optional RNG seed for reproducibility.
 
+    Returns:
+        best_firefly (np.ndarray), best_score (float), history (list[float]).
     """
 
     rng = np.random.default_rng(seed)
