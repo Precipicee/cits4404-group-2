@@ -1,7 +1,4 @@
 venv/
 .venv/
 .DS_Store
-
-CLAUDE.md
-
 __pycache__/
