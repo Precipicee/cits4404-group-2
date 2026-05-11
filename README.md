@@ -12,7 +12,7 @@ jupyter notebook main.ipynb
 
 Then run all cells. The notebook is the one-stop shop — data loading,
 optimisation, per-year evaluation, plots, summary tables. Full run takes
-~10 minutes (FA dominates because of its O(n²) inner loop).
+~30-40 minutes
 
 ## What's in here
 
