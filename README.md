@@ -11,8 +11,10 @@ jupyter notebook main.ipynb
 ```
 
 Then run all cells. The notebook is the one-stop shop — data loading,
-optimisation, per-year evaluation, plots, summary tables. Full run takes
-~30-40 minutes
+optimisation, per-year evaluation, plots, summary tables. Sections 10–15
+are deeper analyses (algorithm ranking, per-year bars, fitness spread,
+composite-bot component weights, simple-vs-composite trade overlay, and
+a realistic-vs-loose-bounds experiment). Full run takes ~45–55 minutes.
 
 ## What's in here
 
