@@ -2,7 +2,11 @@ import numpy as np
 
 
 def pad(P, N):
-    padding = -np.flip(P[1:N])
+    # Reflect P[1:N] through P[0] (rotate 180° about the first sample) so the
+    # padded series flows continuously into P[0]. The spec's `-np.flip` example
+    # implicitly assumed zero-centred input; for raw price data we need the
+    # 2*P[0] term to keep the padding on the same scale as the series.
+    padding = 2 * P[0] - np.flip(P[1:N])
     return np.append(padding, P)
 
 
