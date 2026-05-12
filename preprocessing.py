@@ -37,7 +37,7 @@ def import_data(data_path: str, type: str = "min") -> dict:
 
 
 def load_hourly(data_path: str = "data",
-                filename: str = "BTC-2017:2024Hourly.csv",
+                filename: str = "BTC-2017-2024Hourly.csv",
                 split_date: str = "2020-01-01"):
     """Load the hourly BTC dataset and return (train, test, timestamps).
 
