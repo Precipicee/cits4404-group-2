@@ -26,6 +26,7 @@ pure_eval==0.2.3
 Pygments==2.20.0
 python-dateutil==2.9.0.post0
 pyzmq==27.1.0
+scipy>=1.11
 six==1.17.0
 stack-data==0.6.3
 tornado==6.5.5
