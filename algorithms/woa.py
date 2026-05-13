@@ -34,8 +34,9 @@ def woa(fitness, bounds, n_whales=20, max_iter=100, seed=42):
     for t in range(max_iter):
         # 'a' decreases linearly 2 → 0 (controls explore/exploit balance)
         # 'a2' decreases linearly -1 → -2 (used in spiral)
-        a  = 2.0 - 2.0 * t / max_iter
-        a2 = -1.0 - t / max_iter
+        # Use (t + 1) so the final iteration hits the endpoints exactly.
+        a  = 2.0 - 2.0 * (t + 1) / max_iter
+        a2 = -1.0 - (t + 1) / max_iter
         X_prev = X.copy()
 
         for i in range(n_whales):

@@ -34,7 +34,8 @@ def gwo(fitness, bounds, n_wolves=20, max_iter=100, seed=42):
 
     for t in range(max_iter):
         # 'a' decreases linearly from 2 -> 0 (controls explore/exploit balance)
-        a = 2.0 - 2.0 * t / max_iter
+        # Use (t + 1) so that at the final iteration a == 0.
+        a = 2.0 - 2.0 * (t + 1) / max_iter
 
         # 3. Update each wolf using positions of alpha, beta, delta
         for i in range(n_wolves):
