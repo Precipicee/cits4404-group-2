@@ -143,3 +143,115 @@ DEFAULT_PARAMS = [
     168.0, 168.0, 168.0, # all LOW windows = 1 week
     0.10,                # alpha_low
 ]
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# MACD-style bot: 21-dimensional variant with a third composite signal that
+# smooths the HIGH−LOW difference. Buy/sell when DIFF crosses SIGNAL.
+# ──────────────────────────────────────────────────────────────────────────────
+def generate_signals_macd(P, params):
+    """
+    Generate buy/sell signals using a MACD-style triple composite crossover.
+
+    Three composite signals are computed:
+        HIGH   = (w1·SMA(d1) + w2·LMA(d2) + w3·EMA(d3, alpha_h)) / sum(w1..w3)
+        LOW    = (w4·SMA(d4) + w5·LMA(d5) + w6·EMA(d6, alpha_l)) / sum(w4..w6)
+        SIGNAL = (w7·SMA(d7) + w8·LMA(d8) + w9·EMA(d9, alpha_s)) / sum(w7..w9)
+
+    DIFF is computed as HIGH − LOW. The SIGNAL composite is applied to DIFF
+    (not to price), yielding a smoothed line. A buy (+1) is issued when DIFF
+    crosses above SIGNAL; a sell (−1) when DIFF crosses below SIGNAL.
+
+    params: array-like of length 21
+        [w1, w2, w3, d1, d2, d3, alpha_high,          (HIGH composite, 7)
+         w4, w5, w6, d4, d5, d6, alpha_low,           (LOW composite, 7)
+         w7, w8, w9, d7, d8, d9, alpha_signal]        (SIGNAL composite, 7)
+
+    Returns: np.ndarray of shape (len(P),) with values in {-1, 0, +1}.
+    """
+    params = np.asarray(params, dtype=float)
+    w1, w2, w3, d1, d2, d3, a_h = params[0:7]
+    w4, w5, w6, d4, d5, d6, a_l = params[7:14]
+    w7, w8, w9, d7, d8, d9, a_s = params[14:21]
+
+    high   = _composite_signal(P, w1, d1, w2, d2, w3, d3, a_h)
+    low    = _composite_signal(P, w4, d4, w5, d5, w6, d6, a_l)
+    diff   = high - low
+
+    signal = _composite_signal(diff, w7, d7, w8, d8, w9, d9, a_s)
+
+    macd_line = diff - signal
+    signs = np.sign(macd_line)
+    prev_signs = np.roll(signs, 1)
+    prev_signs[0] = signs[0]  # no spurious signal at index 0
+
+    signals = np.zeros(len(P))
+    signals[(signs > 0) & (prev_signs <= 0)] = 1    # DIFF crosses above SIGNAL → buy
+    signals[(signs < 0) & (prev_signs >= 0)] = -1   # DIFF crosses below SIGNAL → sell
+
+    return signals
+
+
+def get_components_macd(P, params):
+    """
+    Return the HIGH, LOW, DIFF, and SIGNAL composite signals for a given parameter vector.
+    Useful for plotting the bot's internal state.
+
+    Returns: (high, low, diff, signal) — four np.ndarrays of shape (len(P),)
+    """
+    params = np.asarray(params, dtype=float)
+    w1, w2, w3, d1, d2, d3, a_h = params[0:7]
+    w4, w5, w6, d4, d5, d6, a_l = params[7:14]
+    w7, w8, w9, d7, d8, d9, a_s = params[14:21]
+
+    high   = _composite_signal(P, w1, d1, w2, d2, w3, d3, a_h)
+    low    = _composite_signal(P, w4, d4, w5, d5, w6, d6, a_l)
+    diff   = high - low
+    signal = _composite_signal(diff, w7, d7, w8, d8, w9, d9, a_s)
+
+    return high, low, diff, signal
+
+
+# Default optimisation bounds for the 21-dimensional MACD parameter vector.
+# [w1,w2,w3, d1,d2,d3, alpha_high, w4,w5,w6, d4,d5,d6, alpha_low,
+#  w7,w8,w9, d7,d8,d9, alpha_signal]
+# Hourly data: HIGH is fast (6h-1w), LOW is slow (2d-30d), SIGNAL is very fast (6h-4d).
+BOUNDS_MACD = (
+    [(0.01, 1.0)] * 3      # weights HIGH
+    + [(6.0, 168.0)] * 3   # window sizes HIGH (fast: 6h -> 1 week)
+    + [(0.01, 0.99)]       # alpha HIGH
+    + [(0.01, 1.0)] * 3    # weights LOW
+    + [(48.0, 720.0)] * 3  # window sizes LOW (slow: 2d -> 30 days)
+    + [(0.01, 0.99)]       # alpha LOW
+    + [(0.01, 1.0)] * 3    # weights SIGNAL
+    + [(6.0, 96.0)] * 3    # window sizes SIGNAL (very fast: 6h -> 4 days)
+    + [(0.01, 0.99)]       # alpha SIGNAL
+)
+
+BOUNDS_MACD_DAILY = (
+    [(0.01, 1.0)] * 3
+    + [(1.0, 100.0)] * 3
+    + [(0.01, 0.99)]
+    + [(0.01, 1.0)] * 3
+    + [(1.0, 200.0)] * 3
+    + [(0.01, 0.99)]
+    + [(0.01, 1.0)] * 3
+    + [(1.0, 30.0)] * 3
+    + [(0.01, 0.99)]
+)
+
+# Default parameters for the 21-D MACD bot: equal weight blend, sensible windows.
+# HIGH: 1-day windows (like composite bot's fast signal).
+# LOW: 1-week windows (like composite bot's slow signal).
+# SIGNAL: 2-day windows (conventional MACD signal line is faster than inputs).
+DEFAULT_PARAMS_MACD = [
+    0.33, 0.33, 0.33,      # equal HIGH weights
+    24.0, 24.0, 24.0,      # all HIGH windows = 1 day
+    0.30,                  # alpha_high
+    0.33, 0.33, 0.33,      # equal LOW weights
+    168.0, 168.0, 168.0,   # all LOW windows = 1 week
+    0.10,                  # alpha_low
+    0.33, 0.33, 0.33,      # equal SIGNAL weights
+    48.0, 48.0, 48.0,      # all SIGNAL windows = 2 days
+    0.20,                  # alpha_signal
+]
