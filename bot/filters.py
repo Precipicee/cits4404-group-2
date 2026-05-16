@@ -24,5 +24,19 @@ def ema_filter(N, alpha):
     return alpha * ((1 - alpha) ** k)
 
 
+def gaussian_filter(N, sigma):
+    k = np.arange(N)
+    w = np.exp(-k**2 / (2.0 * sigma**2))
+    return w / w.sum()
+
+
+def hann_filter(N):
+    if N == 1:
+        return np.ones(1)
+    k = np.arange(N)
+    w = 0.5 * (1.0 + np.cos(np.pi * k / (N - 1)))
+    return w / w.sum()
+
+
 def wma(P, N, kernel):
     return np.convolve(pad(P, N), kernel, 'valid')

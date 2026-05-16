@@ -1,6 +1,16 @@
 """Common runner: optimise on train, evaluate per-year on test, across seeds."""
 import collections
+import os
+import sys
 import time
+
+# When run as a script, Python adds the eval/ directory to sys.path, which
+# makes eval.py shadow the eval package. Remove it and add the project root.
+_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:] = [p for p in sys.path if os.path.abspath(p) != _here]
+if _root not in sys.path:
+    sys.path.insert(0, _root)
 
 import numpy as np
 

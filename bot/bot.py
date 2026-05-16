@@ -1,5 +1,5 @@
 import numpy as np
-from bot.filters import sma_filter, lma_filter, ema_filter, wma
+from bot.filters import sma_filter, lma_filter, ema_filter, gaussian_filter, hann_filter, wma
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -254,4 +254,193 @@ DEFAULT_PARAMS_MACD = [
     0.33, 0.33, 0.33,      # equal SIGNAL weights
     48.0, 48.0, 48.0,      # all SIGNAL windows = 2 days
     0.20,                  # alpha_signal
+]
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Design 2: Gaussian Composite bot (14-D)
+# Same crossover architecture as the original composite, but EMA is replaced
+# by a Gaussian kernel.  The sigma parameter controls bell-curve sharpness
+# independently of the window length, giving the optimiser a separation between
+# "how far back to look" (N) and "how sharply to weight recent samples" (sigma).
+# ──────────────────────────────────────────────────────────────────────────────
+def _composite_signal_gaussian(P, w1, d1, w2, d2, w3, d3, sigma):
+    d1    = max(1, int(round(d1)))
+    d2    = max(1, int(round(d2)))
+    d3    = max(1, int(round(d3)))
+    sigma = float(np.clip(sigma, 0.5, None))
+
+    s1 = wma(P, d1, sma_filter(d1))
+    s2 = wma(P, d2, lma_filter(d2))
+    s3 = wma(P, d3, gaussian_filter(d3, sigma))
+
+    total_w = abs(w1) + abs(w2) + abs(w3)
+    if total_w == 0:
+        total_w = 1.0
+    return (abs(w1) * s1 + abs(w2) * s2 + abs(w3) * s3) / total_w
+
+
+def generate_signals_gaussian(P, params):
+    """
+    Dual composite Gaussian crossover.
+
+    HIGH = (w1·SMA(d1) + w2·LMA(d2) + w3·Gaussian(d3, σ_h)) / Σw
+    LOW  = (w4·SMA(d4) + w5·LMA(d5) + w6·Gaussian(d6, σ_l)) / Σw
+
+    params: array-like of length 14
+        [w1, w2, w3, d1, d2, d3, sigma_h,
+         w4, w5, w6, d4, d5, d6, sigma_l]
+    """
+    params = np.asarray(params, dtype=float)
+    w1, w2, w3, d1, d2, d3, s_h = params[0:7]
+    w4, w5, w6, d4, d5, d6, s_l = params[7:14]
+
+    high = _composite_signal_gaussian(P, w1, d1, w2, d2, w3, d3, s_h)
+    low  = _composite_signal_gaussian(P, w4, d4, w5, d5, w6, d6, s_l)
+
+    diff = high - low
+    signs = np.sign(diff)
+    prev_signs = np.roll(signs, 1)
+    prev_signs[0] = signs[0]
+
+    signals = np.zeros(len(P))
+    signals[(signs > 0) & (prev_signs <= 0)] = 1
+    signals[(signs < 0) & (prev_signs >= 0)] = -1
+    return signals
+
+
+def get_components_gaussian(P, params):
+    params = np.asarray(params, dtype=float)
+    w1, w2, w3, d1, d2, d3, s_h = params[0:7]
+    w4, w5, w6, d4, d5, d6, s_l = params[7:14]
+    high = _composite_signal_gaussian(P, w1, d1, w2, d2, w3, d3, s_h)
+    low  = _composite_signal_gaussian(P, w4, d4, w5, d5, w6, d6, s_l)
+    return high, low
+
+
+BOUNDS_GAUSSIAN = (
+    [(0.01, 1.0)] * 3       # weights HIGH
+    + [(6.0, 168.0)] * 3    # window sizes HIGH (6h → 1 week)
+    + [(1.0, 50.0)]         # sigma HIGH
+    + [(0.01, 1.0)] * 3     # weights LOW
+    + [(48.0, 720.0)] * 3   # window sizes LOW  (2d → 30 days)
+    + [(1.0, 50.0)]         # sigma LOW
+)
+
+BOUNDS_GAUSSIAN_DAILY = (
+    [(0.01, 1.0)] * 3
+    + [(1.0, 100.0)] * 3
+    + [(0.5, 30.0)]
+    + [(0.01, 1.0)] * 3
+    + [(1.0, 200.0)] * 3
+    + [(0.5, 30.0)]
+)
+
+DEFAULT_PARAMS_GAUSSIAN = [
+    0.33, 0.33, 0.33,      # equal HIGH weights
+    24.0, 24.0, 24.0,      # all HIGH windows = 1 day
+    5.0,                   # sigma_high  (moderate sharpness)
+    0.33, 0.33, 0.33,      # equal LOW weights
+    168.0, 168.0, 168.0,   # all LOW windows = 1 week
+    20.0,                  # sigma_low   (broader smoothing)
+]
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Design 3: Four-Kernel Composite bot (18-D)
+# Adds a Hann (raised-cosine) window as a fourth kernel alongside SMA, LMA and
+# Gaussian.  Hann has excellent spectral-leakage properties (low sidelobes),
+# extracting a cleaner frequency band than SMA's sinc-shaped rolloff, and gives
+# the optimiser a qualitatively different "frequency-purity" option to contrast
+# with Gaussian's "time-localisation" optimality.
+# ──────────────────────────────────────────────────────────────────────────────
+def _composite_signal_4kernel(P, w1, d1, w2, d2, w3, d3, sigma, w4, d4):
+    d1    = max(1, int(round(d1)))
+    d2    = max(1, int(round(d2)))
+    d3    = max(1, int(round(d3)))
+    d4    = max(1, int(round(d4)))
+    sigma = float(np.clip(sigma, 0.5, None))
+
+    s1 = wma(P, d1, sma_filter(d1))
+    s2 = wma(P, d2, lma_filter(d2))
+    s3 = wma(P, d3, gaussian_filter(d3, sigma))
+    s4 = wma(P, d4, hann_filter(d4))
+
+    total_w = abs(w1) + abs(w2) + abs(w3) + abs(w4)
+    if total_w == 0:
+        total_w = 1.0
+    return (abs(w1) * s1 + abs(w2) * s2 + abs(w3) * s3 + abs(w4) * s4) / total_w
+
+
+def generate_signals_4kernel(P, params):
+    """
+    Dual composite four-kernel crossover.
+
+    HIGH = (w1·SMA(d1) + w2·LMA(d2) + w3·Gaussian(d3,σ_h) + w4·Hann(d4)) / Σw
+    LOW  = (w5·SMA(d5) + w6·LMA(d6) + w7·Gaussian(d7,σ_l) + w8·Hann(d8)) / Σw
+
+    params: array-like of length 18
+        [w1, w2, w3, w4, d1, d2, d3, d4, sigma_h,
+         w5, w6, w7, w8, d5, d6, d7, d8, sigma_l]
+    """
+    params = np.asarray(params, dtype=float)
+    w1, w2, w3, w4     = params[0:4]
+    d1, d2, d3, d4     = params[4:8]
+    s_h                = params[8]
+    w5, w6, w7, w8     = params[9:13]
+    d5, d6, d7, d8     = params[13:17]
+    s_l                = params[17]
+
+    high = _composite_signal_4kernel(P, w1, d1, w2, d2, w3, d3, s_h, w4, d4)
+    low  = _composite_signal_4kernel(P, w5, d5, w6, d6, w7, d7, s_l, w8, d8)
+
+    diff = high - low
+    signs = np.sign(diff)
+    prev_signs = np.roll(signs, 1)
+    prev_signs[0] = signs[0]
+
+    signals = np.zeros(len(P))
+    signals[(signs > 0) & (prev_signs <= 0)] = 1
+    signals[(signs < 0) & (prev_signs >= 0)] = -1
+    return signals
+
+
+def get_components_4kernel(P, params):
+    params = np.asarray(params, dtype=float)
+    w1, w2, w3, w4 = params[0:4]
+    d1, d2, d3, d4 = params[4:8]
+    s_h            = params[8]
+    w5, w6, w7, w8 = params[9:13]
+    d5, d6, d7, d8 = params[13:17]
+    s_l            = params[17]
+    high = _composite_signal_4kernel(P, w1, d1, w2, d2, w3, d3, s_h, w4, d4)
+    low  = _composite_signal_4kernel(P, w5, d5, w6, d6, w7, d7, s_l, w8, d8)
+    return high, low
+
+
+BOUNDS_4KERNEL = (
+    [(0.01, 1.0)] * 4       # weights HIGH (SMA, LMA, Gaussian, Hann)
+    + [(6.0, 168.0)] * 4    # window sizes HIGH (6h → 1 week)
+    + [(1.0, 50.0)]         # sigma HIGH
+    + [(0.01, 1.0)] * 4     # weights LOW  (SMA, LMA, Gaussian, Hann)
+    + [(48.0, 720.0)] * 4   # window sizes LOW  (2d → 30 days)
+    + [(1.0, 50.0)]         # sigma LOW
+)
+
+BOUNDS_4KERNEL_DAILY = (
+    [(0.01, 1.0)] * 4
+    + [(1.0, 100.0)] * 4
+    + [(0.5, 30.0)]
+    + [(0.01, 1.0)] * 4
+    + [(1.0, 200.0)] * 4
+    + [(0.5, 30.0)]
+)
+
+DEFAULT_PARAMS_4KERNEL = [
+    0.25, 0.25, 0.25, 0.25,        # equal HIGH weights (SMA, LMA, Gaussian, Hann)
+    24.0, 24.0, 24.0, 24.0,        # all HIGH windows = 1 day
+    5.0,                           # sigma_high
+    0.25, 0.25, 0.25, 0.25,        # equal LOW weights
+    168.0, 168.0, 168.0, 168.0,    # all LOW windows = 1 week
+    20.0,                          # sigma_low
 ]
