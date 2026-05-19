@@ -54,7 +54,7 @@ data/              Historical BTC OHLCV CSVs
 
 ## Experiment setup
 
-- **Data**: hourly BTC/USD from Binance, 2017-08 → 2024-12 (64,375 hours).
+- **Data**: hourly BTC/USD sourced from Binance, downloaded from [Kaggle](https://www.kaggle.com/datasets/zackyzac/bitcoin-dataset-hourly), 2017-08 → 2024-12 (64,375 hours).
 - **Train / test split**: pre-2020 for optimisation, 2020-2024 for evaluation.
 - **Per-year evaluation**: each test year is a fresh $1,000 backtest, no cash
   carried between years. Reduces dependence on any single regime (e.g. the
